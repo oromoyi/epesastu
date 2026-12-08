@@ -1,0 +1,296 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private employee account record containing PII, RBAC role, and employment metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeCode": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["admin", "employee", "peer", "superior", "student"] },
+        "departmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "jobTitle": { "type": "string", "maxLength": 120 },
+        "employmentDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "preferredLanguage": { "type": "string", "enum": ["en", "am"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "employeeCode", "fullName", "email", "role", "departmentId", "departmentName", "jobTitle", "status", "preferredLanguage", "isDemo", "createdAt", "updatedAt"]
+    },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "Non-PII institutional directory projection used for evaluator assignments and department summaries.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeCode": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "employee", "peer", "superior", "student"] },
+        "departmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "jobTitle": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "isDemo": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "employeeCode", "fullName", "role", "departmentId", "departmentName", "jobTitle", "status", "isDemo", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Academic school, college, or administrative directorate at ASTU.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nameAm": { "type": "string", "maxLength": 160 },
+        "headId": { "type": "string", "maxLength": 128 },
+        "headName": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "nameAm", "headId", "headName", "description", "status", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EvaluationPeriod": {
+      "title": "EvaluationPeriod",
+      "description": "Time-bounded institutional performance evaluation cycle.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "titleAm": { "type": "string", "maxLength": 180 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "startDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "endDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["upcoming", "active", "closed"] },
+        "enabledTypes": { "type": "array", "description": "Enabled evaluation types (max 4: self, peer, superior, student)." },
+        "scoringConfigStatus": { "type": "string", "enum": ["provisional", "approved"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "titleAm", "academicYear", "startDate", "endDate", "status", "enabledTypes", "scoringConfigStatus", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EvaluationCriterion": {
+      "title": "EvaluationCriterion",
+      "description": "Structured performance indicator used inside evaluation forms.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "titleAm": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 600 },
+        "descriptionAm": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "maxScore": { "type": "number" },
+        "weight": { "type": "number" },
+        "applicableTypes": { "type": "array", "description": "Evaluation types using this criterion (max 4: self, peer, superior, student)." },
+        "isActive": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "titleAm", "description", "descriptionAm", "category", "maxScore", "weight", "applicableTypes", "isActive", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EvaluationForm": {
+      "title": "EvaluationForm",
+      "description": "Configurable evaluation template linking criteria to an evaluation type and period.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "titleAm": { "type": "string", "maxLength": 180 },
+        "evaluationType": { "type": "string", "enum": ["self", "peer", "superior", "student"] },
+        "periodId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "criteriaIds": { "type": "array", "description": "Ordered criterion document IDs (1..30)." },
+        "instructions": { "type": "string", "maxLength": 1000 },
+        "instructionsAm": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "titleAm", "evaluationType", "periodId", "criteriaIds", "instructions", "instructionsAm", "status", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EvaluatorAssignment": {
+      "title": "EvaluatorAssignment",
+      "description": "Confidential assignment linking an evaluator to a candidate for a period and evaluation type.",
+      "type": "object",
+      "properties": {
+        "periodId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "formId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "candidateDepartmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "candidateDepartmentName": { "type": "string", "maxLength": 120 },
+        "evaluatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "evaluatorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "evaluationType": { "type": "string", "enum": ["self", "peer", "superior", "student"] },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "completed", "reopened"] },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["periodId", "formId", "candidateId", "candidateName", "candidateDepartmentId", "candidateDepartmentName", "evaluatorId", "evaluatorName", "evaluationType", "status", "dueDate", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EvaluationSubmission": {
+      "title": "EvaluationSubmission",
+      "description": "Individual evaluation draft or final submission. Strictly isolated so candidates never inspect peer or superior evaluator identities.",
+      "type": "object",
+      "properties": {
+        "periodId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "formId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "evaluatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "evaluationType": { "type": "string", "enum": ["self", "peer", "superior", "student"] },
+        "ratings": { "type": "object", "description": "Map of criterionId to numeric score (0-100)." },
+        "totalScore": { "type": "number" },
+        "comments": { "type": "string", "maxLength": 3000 },
+        "recommendations": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["draft", "submitted", "reopened"] },
+        "isDemo": { "type": "boolean" },
+        "submittedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["periodId", "assignmentId", "formId", "candidateId", "evaluatorId", "departmentId", "evaluationType", "ratings", "totalScore", "comments", "recommendations", "status", "isDemo", "createdAt", "updatedAt"]
+    },
+    "EvaluationResult": {
+      "title": "EvaluationResult",
+      "description": "Aggregated weighted score and anonymized feedback summary visible to the candidate without evaluator identities.",
+      "type": "object",
+      "properties": {
+        "periodId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "periodTitle": { "type": "string", "maxLength": 140 },
+        "candidateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateName": { "type": "string", "maxLength": 120 },
+        "departmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "selfScore": { "type": "number" },
+        "peerScore": { "type": "number" },
+        "superiorScore": { "type": "number" },
+        "studentScore": { "type": "number" },
+        "finalScore": { "type": "number" },
+        "category": { "type": "string", "enum": ["Outstanding", "Very Good", "Good", "Satisfactory", "Needs Improvement", "Incomplete"] },
+        "weightsSnapshot": { "type": "object" },
+        "configStatus": { "type": "string", "enum": ["provisional", "approved"] },
+        "anonymizedFeedback": { "type": "array", "description": "Anonymized comments without evaluator identities (max 20)." },
+        "missingComponents": { "type": "array", "description": "Missing evaluation types if incomplete (max 4)." },
+        "status": { "type": "string", "enum": ["incomplete", "finalized"] },
+        "calculationCount": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["periodId", "periodTitle", "candidateId", "candidateName", "departmentId", "departmentName", "selfScore", "peerScore", "superiorScore", "finalScore", "category", "weightsSnapshot", "configStatus", "anonymizedFeedback", "missingComponents", "status", "calculationCount", "isDemo", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app and email/push tracked user notification.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "titleAm": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "messageAm": { "type": "string", "maxLength": 1000 },
+        "type": { "type": "string", "enum": ["assignment", "period", "deadline", "submission", "result", "announcement"] },
+        "isRead": { "type": "boolean" },
+        "emailDispatched": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "title", "titleAm", "message", "messageAm", "type", "isRead", "emailDispatched", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative and evaluation security audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "employee", "peer", "superior", "student"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "resourceType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorName", "actorRole", "action", "resourceType", "resourceId", "details", "createdAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global institutional scoring weights, category thresholds, and notification controls.",
+      "type": "object",
+      "properties": {
+        "institutionName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "institutionNameAm": { "type": "string", "maxLength": 200 },
+        "scoringStatus": { "type": "string", "enum": ["provisional", "approved"] },
+        "weights": { "type": "object" },
+        "thresholds": { "type": "object" },
+        "emailNotificationsEnabled": { "type": "boolean" },
+        "pushNotificationsEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["institutionName", "institutionNameAm", "scoringStatus", "weights", "thresholds", "emailNotificationsEnabled", "pushNotificationsEnabled", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private employee profiles with RBAC role and PII. Strictly restricted to owner or Admin."
+    },
+    "/userDirectory/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "Non-PII directory projection for assigned evaluator lookups."
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "ASTU schools, colleges, and directorates."
+    },
+    "/evaluationPeriods/{periodId}": {
+      "schema": { "$ref": "#/entities/EvaluationPeriod" },
+      "description": "Evaluation cycles with start/end dates and statuses."
+    },
+    "/evaluationCriteria/{criterionId}": {
+      "schema": { "$ref": "#/entities/EvaluationCriterion" },
+      "description": "Configurable evaluation criteria and performance indicators."
+    },
+    "/evaluationForms/{formId}": {
+      "schema": { "$ref": "#/entities/EvaluationForm" },
+      "description": "Customizable evaluation forms mapped to periods and criteria."
+    },
+    "/evaluatorAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/EvaluatorAssignment" },
+      "description": "Evaluator-to-candidate assignments. Candidates cannot inspect peer/superior assignments."
+    },
+    "/evaluations/{evaluationId}": {
+      "schema": { "$ref": "#/entities/EvaluationSubmission" },
+      "description": "Individual evaluation submissions. Strictly hidden from candidates for peer/superior types."
+    },
+    "/evaluationResults/{resultId}": {
+      "schema": { "$ref": "#/entities/EvaluationResult" },
+      "description": "Weighted final scores and anonymized feedback comments."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user in-app notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable institutional audit trail."
+    },
+    "/systemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Institutional scoring weights, thresholds, and notification flags."
+    }
+  }
+}

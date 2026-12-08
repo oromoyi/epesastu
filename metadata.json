@@ -1,0 +1,6 @@
+{
+  "name": "ASTU EPES — Employee Performance Evaluation System",
+  "description": "Enterprise Employee Performance Evaluation System for Adama Science and Technology University (ASTU) with role-based dashboards, configurable weighted scoring, confidential feedback, bilingual English/Amharic UI, and Firestore security.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

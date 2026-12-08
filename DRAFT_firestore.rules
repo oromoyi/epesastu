@@ -1,0 +1,834 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Phase 3: Global Hardened Primitives
+    // -----------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]*$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'deressafufa54@gmail.com';
+    }
+
+    function userProfileExists() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        userProfileExists() &&
+        currentUserData().role == 'admin' &&
+        currentUserData().status == 'active'
+      );
+    }
+
+    function isSuperior() {
+      return userProfileExists() &&
+        currentUserData().role == 'superior' &&
+        currentUserData().status == 'active';
+    }
+
+    function isStudent() {
+      return userProfileExists() &&
+        currentUserData().role == 'student' &&
+        currentUserData().status == 'active';
+    }
+
+    function isValidRole(role) {
+      return role in ['admin', 'employee', 'peer', 'superior', 'student'];
+    }
+
+    function isValidEvalType(t) {
+      return t in ['self', 'peer', 'superior', 'student'];
+    }
+
+    function isCandidateNonStudent(candidateId) {
+      return !exists(/databases/$(database)/documents/userDirectory/$(candidateId)) ||
+        get(/databases/$(database)/documents/userDirectory/$(candidateId)).data.role != 'student';
+    }
+
+    // -----------------------------------------------------------------------
+    // Pillar 2: Validation Blueprints (Anti-Update-Gap)
+    // -----------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'employeeCode', 'fullName', 'email', 'role',
+          'departmentId', 'departmentName', 'jobTitle', 'status',
+          'preferredLanguage', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'employeeCode', 'fullName', 'email', 'phone', 'role',
+          'departmentId', 'departmentName', 'jobTitle', 'employmentDate',
+          'status', 'preferredLanguage', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.employeeCode is string && data.employeeCode.size() >= 2 && data.employeeCode.size() <= 32 && data.employeeCode.matches('^[A-Z0-9\\-]+$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        isValidRole(data.role) &&
+        isValidOptionalId(data.departmentId) &&
+        data.departmentName is string && data.departmentName.size() <= 120 &&
+        data.jobTitle is string && data.jobTitle.size() <= 120 &&
+        (!('employmentDate' in data) || (data.employmentDate is string && data.employmentDate.size() <= 32)) &&
+        data.status in ['active', 'inactive'] &&
+        data.preferredLanguage in ['en', 'am'] &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.keys().hasAll([
+          'uid', 'employeeCode', 'fullName', 'role', 'departmentId',
+          'departmentName', 'jobTitle', 'status', 'isDemo', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'employeeCode', 'fullName', 'role', 'departmentId',
+          'departmentName', 'jobTitle', 'status', 'isDemo', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.employeeCode is string && data.employeeCode.size() >= 2 && data.employeeCode.size() <= 32 && data.employeeCode.matches('^[A-Z0-9\\-]+$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        isValidRole(data.role) &&
+        isValidOptionalId(data.departmentId) &&
+        data.departmentName is string && data.departmentName.size() <= 120 &&
+        data.jobTitle is string && data.jobTitle.size() <= 120 &&
+        data.status in ['active', 'inactive'] &&
+        data.isDemo is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll([
+          'code', 'name', 'nameAm', 'headId', 'headName',
+          'description', 'status', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'code', 'name', 'nameAm', 'headId', 'headName',
+          'description', 'status', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9\\-]+$') &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.nameAm is string && data.nameAm.size() <= 160 &&
+        isValidOptionalId(data.headId) &&
+        data.headName is string && data.headName.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.status in ['active', 'inactive'] &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPeriod(data) {
+      return data.keys().hasAll([
+          'title', 'titleAm', 'academicYear', 'startDate', 'endDate',
+          'status', 'enabledTypes', 'scoringConfigStatus', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'titleAm', 'academicYear', 'startDate', 'endDate',
+          'status', 'enabledTypes', 'scoringConfigStatus', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.titleAm is string && data.titleAm.size() <= 180 &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 24 &&
+        data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 32 &&
+        data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 32 &&
+        data.status in ['upcoming', 'active', 'closed'] &&
+        data.enabledTypes is list && data.enabledTypes.size() >= 1 && data.enabledTypes.size() <= 4 &&
+        data.enabledTypes.hasOnly(['self', 'peer', 'superior', 'student']) &&
+        data.scoringConfigStatus in ['provisional', 'approved'] &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCriterion(data) {
+      return data.keys().hasAll([
+          'title', 'titleAm', 'description', 'descriptionAm', 'category',
+          'maxScore', 'weight', 'applicableTypes', 'isActive', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'titleAm', 'description', 'descriptionAm', 'category',
+          'maxScore', 'weight', 'applicableTypes', 'isActive', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.titleAm is string && data.titleAm.size() <= 180 &&
+        data.description is string && data.description.size() <= 600 &&
+        data.descriptionAm is string && data.descriptionAm.size() <= 600 &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 64 &&
+        data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 100 &&
+        data.weight is number && data.weight >= 1 && data.weight <= 100 &&
+        data.applicableTypes is list && data.applicableTypes.size() >= 1 && data.applicableTypes.size() <= 4 &&
+        data.applicableTypes.hasOnly(['self', 'peer', 'superior', 'student']) &&
+        data.isActive is bool &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidForm(data) {
+      return data.keys().hasAll([
+          'title', 'titleAm', 'evaluationType', 'periodId', 'criteriaIds',
+          'instructions', 'instructionsAm', 'status', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'titleAm', 'evaluationType', 'periodId', 'criteriaIds',
+          'instructions', 'instructionsAm', 'status', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.titleAm is string && data.titleAm.size() <= 180 &&
+        isValidEvalType(data.evaluationType) &&
+        isValidId(data.periodId) &&
+        data.criteriaIds is list && data.criteriaIds.size() >= 1 && data.criteriaIds.size() <= 30 &&
+        data.criteriaIds[0] is string &&
+        data.instructions is string && data.instructions.size() <= 1000 &&
+        data.instructionsAm is string && data.instructionsAm.size() <= 1000 &&
+        data.status in ['draft', 'published', 'archived'] &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAssignment(data) {
+      return data.keys().hasAll([
+          'periodId', 'formId', 'candidateId', 'candidateName',
+          'candidateDepartmentId', 'candidateDepartmentName',
+          'evaluatorId', 'evaluatorName', 'evaluationType',
+          'status', 'dueDate', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'periodId', 'formId', 'candidateId', 'candidateName',
+          'candidateDepartmentId', 'candidateDepartmentName',
+          'evaluatorId', 'evaluatorName', 'evaluationType',
+          'status', 'dueDate', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.periodId) &&
+        isValidId(data.formId) &&
+        isValidId(data.candidateId) &&
+        data.candidateName is string && data.candidateName.size() >= 2 && data.candidateName.size() <= 120 &&
+        isValidOptionalId(data.candidateDepartmentId) &&
+        data.candidateDepartmentName is string && data.candidateDepartmentName.size() <= 120 &&
+        isValidId(data.evaluatorId) &&
+        data.evaluatorName is string && data.evaluatorName.size() >= 2 && data.evaluatorName.size() <= 120 &&
+        isValidEvalType(data.evaluationType) &&
+        data.status in ['pending', 'in_progress', 'completed', 'reopened'] &&
+        data.dueDate is string && data.dueDate.size() <= 32 &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEvaluation(data) {
+      return data.keys().hasAll([
+          'periodId', 'assignmentId', 'formId', 'candidateId', 'evaluatorId',
+          'departmentId', 'evaluationType', 'ratings', 'totalScore',
+          'comments', 'recommendations', 'status', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'periodId', 'assignmentId', 'formId', 'candidateId', 'evaluatorId',
+          'departmentId', 'evaluationType', 'ratings', 'totalScore',
+          'comments', 'recommendations', 'status', 'isDemo', 'submittedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.periodId) &&
+        isValidId(data.assignmentId) &&
+        isValidId(data.formId) &&
+        isValidId(data.candidateId) &&
+        isValidId(data.evaluatorId) &&
+        isValidOptionalId(data.departmentId) &&
+        isValidEvalType(data.evaluationType) &&
+        data.ratings is map && data.ratings.size() <= 30 &&
+        data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100 &&
+        data.comments is string && data.comments.size() <= 3000 &&
+        data.recommendations is string && data.recommendations.size() <= 2000 &&
+        data.status in ['draft', 'submitted', 'reopened'] &&
+        data.isDemo is bool &&
+        (!('submittedAt' in data) || (data.submittedAt is string && data.submittedAt.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResult(data) {
+      return data.keys().hasAll([
+          'periodId', 'periodTitle', 'candidateId', 'candidateName',
+          'departmentId', 'departmentName', 'selfScore', 'peerScore',
+          'superiorScore', 'finalScore', 'category', 'weightsSnapshot',
+          'configStatus', 'anonymizedFeedback', 'missingComponents',
+          'status', 'calculationCount', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'periodId', 'periodTitle', 'candidateId', 'candidateName',
+          'departmentId', 'departmentName', 'selfScore', 'peerScore',
+          'superiorScore', 'studentScore', 'finalScore', 'category', 'weightsSnapshot',
+          'configStatus', 'anonymizedFeedback', 'missingComponents',
+          'status', 'calculationCount', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.periodId) &&
+        data.periodTitle is string && data.periodTitle.size() <= 140 &&
+        isValidId(data.candidateId) &&
+        data.candidateName is string && data.candidateName.size() <= 120 &&
+        isValidOptionalId(data.departmentId) &&
+        data.departmentName is string && data.departmentName.size() <= 120 &&
+        data.selfScore is number && data.selfScore >= -1 && data.selfScore <= 100 &&
+        data.peerScore is number && data.peerScore >= -1 && data.peerScore <= 100 &&
+        data.superiorScore is number && data.superiorScore >= -1 && data.superiorScore <= 100 &&
+        (!('studentScore' in data) || (data.studentScore is number && data.studentScore >= -1 && data.studentScore <= 100)) &&
+        data.finalScore is number && data.finalScore >= 0 && data.finalScore <= 100 &&
+        data.category in ['Outstanding', 'Very Good', 'Good', 'Satisfactory', 'Needs Improvement', 'Incomplete'] &&
+        data.weightsSnapshot is map &&
+        data.weightsSnapshot.keys().hasAll(['self', 'peer', 'superior']) &&
+        data.weightsSnapshot.keys().hasOnly(['self', 'peer', 'superior', 'student']) &&
+        data.weightsSnapshot.self is number && data.weightsSnapshot.peer is number && data.weightsSnapshot.superior is number &&
+        (!('student' in data.weightsSnapshot) || (data.weightsSnapshot.student is number && data.weightsSnapshot.student >= 0 && data.weightsSnapshot.student <= 100)) &&
+        (data.weightsSnapshot.self + data.weightsSnapshot.peer + data.weightsSnapshot.superior + (('student' in data.weightsSnapshot) ? data.weightsSnapshot.student : 0)) == 100 &&
+        data.configStatus in ['provisional', 'approved'] &&
+        data.anonymizedFeedback is list && data.anonymizedFeedback.size() <= 20 &&
+        (data.anonymizedFeedback.size() == 0 || data.anonymizedFeedback[0] is map) &&
+        data.missingComponents is list && data.missingComponents.size() <= 4 &&
+        data.missingComponents.hasOnly(['self', 'peer', 'superior', 'student']) &&
+        data.status in ['incomplete', 'finalized'] &&
+        data.calculationCount is number && data.calculationCount >= 1 &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'recipientId', 'title', 'titleAm', 'message', 'messageAm',
+          'type', 'isRead', 'emailDispatched', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'recipientId', 'title', 'titleAm', 'message', 'messageAm',
+          'type', 'isRead', 'emailDispatched', 'createdAt'
+        ]) &&
+        isValidId(data.recipientId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.titleAm is string && data.titleAm.size() <= 200 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 1000 &&
+        data.messageAm is string && data.messageAm.size() <= 1000 &&
+        data.type in ['assignment', 'period', 'deadline', 'submission', 'result', 'announcement'] &&
+        data.isRead is bool &&
+        data.emailDispatched is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'actorId', 'actorName', 'actorRole', 'action',
+          'resourceType', 'resourceId', 'details', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'actorId', 'actorName', 'actorRole', 'action',
+          'resourceType', 'resourceId', 'details', 'createdAt'
+        ]) &&
+        isValidId(data.actorId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        isValidRole(data.actorRole) &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 100 &&
+        data.resourceType is string && data.resourceType.size() >= 2 && data.resourceType.size() <= 64 &&
+        data.resourceId is string && data.resourceId.size() >= 1 && data.resourceId.size() <= 128 &&
+        data.details is string && data.details.size() <= 600 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'institutionName', 'institutionNameAm', 'scoringStatus',
+          'weights', 'thresholds', 'emailNotificationsEnabled',
+          'pushNotificationsEnabled', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'institutionName', 'institutionNameAm', 'scoringStatus',
+          'weights', 'thresholds', 'emailNotificationsEnabled',
+          'pushNotificationsEnabled', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.institutionName is string && data.institutionName.size() >= 2 && data.institutionName.size() <= 160 &&
+        data.institutionNameAm is string && data.institutionNameAm.size() <= 200 &&
+        data.scoringStatus in ['provisional', 'approved'] &&
+        data.weights is map &&
+        data.weights.keys().hasAll(['self', 'peer', 'superior']) &&
+        data.weights.keys().hasOnly(['self', 'peer', 'superior', 'student']) &&
+        data.weights.self is number && data.weights.self >= 0 && data.weights.self <= 100 &&
+        data.weights.peer is number && data.weights.peer >= 0 && data.weights.peer <= 100 &&
+        data.weights.superior is number && data.weights.superior >= 0 && data.weights.superior <= 100 &&
+        (!('student' in data.weights) || (data.weights.student is number && data.weights.student >= 0 && data.weights.student <= 100)) &&
+        (data.weights.self + data.weights.peer + data.weights.superior + (('student' in data.weights) ? data.weights.student : 0)) == 100 &&
+        data.thresholds is map &&
+        data.thresholds.keys().hasAll(['outstanding', 'veryGood', 'good', 'satisfactory']) &&
+        data.thresholds.keys().hasOnly(['outstanding', 'veryGood', 'good', 'satisfactory']) &&
+        data.thresholds.outstanding is number && data.thresholds.veryGood is number &&
+        data.thresholds.good is number && data.thresholds.satisfactory is number &&
+        data.thresholds.outstanding <= 100 &&
+        data.thresholds.outstanding > data.thresholds.veryGood &&
+        data.thresholds.veryGood > data.thresholds.good &&
+        data.thresholds.good > data.thresholds.satisfactory &&
+        data.thresholds.satisfactory >= 0 &&
+        data.emailNotificationsEnabled is bool &&
+        data.pushNotificationsEnabled is bool &&
+        data.updatedBy is string && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // Collection Rules
+    // -----------------------------------------------------------------------
+
+    // 1. /users/{userId} — Strict PII Isolation & RBAC Integrity
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            incoming().status == 'active' &&
+            incoming().isDemo == false &&
+            (isBootstrappedAdmin() ? incoming().role == 'admin' : incoming().role == 'employee')
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'employeeCode', 'fullName', 'email', 'phone', 'role', 'departmentId',
+            'departmentName', 'jobTitle', 'employmentDate', 'status', 'preferredLanguage', 'updatedAt'
+          ])) ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'phone', 'jobTitle', 'preferredLanguage', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 2. /userDirectory/{userId} — Non-PII Institutional Directory
+    match /userDirectory/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId);
+      allow list: if isVerifiedUser() && (isAdmin() || resource.data.status == 'active');
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidDirectoryEntry(incoming()) &&
+        incoming().uid == userId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().status == 'active' &&
+            incoming().isDemo == false &&
+            (isBootstrappedAdmin() ? incoming().role == 'admin' : incoming().role == 'employee')
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidDirectoryEntry(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'employeeCode', 'fullName', 'role', 'departmentId', 'departmentName', 'jobTitle', 'status', 'updatedAt'
+          ])) ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'jobTitle', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 3. /departments/{departmentId}
+    match /departments/{departmentId} {
+      allow get: if isVerifiedUser() && isValidId(departmentId);
+      allow list: if isVerifiedUser() && (isAdmin() || resource.data.status == 'active');
+
+      allow create: if isAdmin() &&
+        isValidId(departmentId) &&
+        isValidDepartment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(departmentId) &&
+        isValidDepartment(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'name', 'nameAm', 'headId', 'headName', 'description', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(departmentId);
+    }
+
+    // 4. /evaluationPeriods/{periodId}
+    match /evaluationPeriods/{periodId} {
+      allow get: if isVerifiedUser() && isValidId(periodId);
+      allow list: if isVerifiedUser() && (isAdmin() || resource.data.status in ['upcoming', 'active', 'closed']);
+
+      allow create: if isAdmin() &&
+        isValidId(periodId) &&
+        isValidPeriod(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(periodId) &&
+        isValidPeriod(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'titleAm', 'academicYear', 'startDate', 'endDate',
+          'status', 'enabledTypes', 'scoringConfigStatus', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(periodId);
+    }
+
+    // 5. /evaluationCriteria/{criterionId}
+    match /evaluationCriteria/{criterionId} {
+      allow get: if isVerifiedUser() && isValidId(criterionId);
+      allow list: if isVerifiedUser() && (isAdmin() || resource.data.isActive == true);
+
+      allow create: if isAdmin() &&
+        isValidId(criterionId) &&
+        isValidCriterion(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(criterionId) &&
+        isValidCriterion(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'titleAm', 'description', 'descriptionAm', 'category',
+          'maxScore', 'weight', 'applicableTypes', 'isActive', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(criterionId);
+    }
+
+    // 6. /evaluationForms/{formId}
+    match /evaluationForms/{formId} {
+      allow get: if isVerifiedUser() && isValidId(formId);
+      allow list: if isVerifiedUser() && (isAdmin() || resource.data.status == 'published');
+
+      allow create: if isAdmin() &&
+        isValidId(formId) &&
+        isValidForm(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/evaluationPeriods/$(incoming().periodId));
+
+      allow update: if isAdmin() &&
+        isValidId(formId) &&
+        isValidForm(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'titleAm', 'evaluationType', 'periodId', 'criteriaIds',
+          'instructions', 'instructionsAm', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(formId);
+    }
+
+    // 7. /evaluatorAssignments/{assignmentId} — Confidential Evaluator Isolation
+    match /evaluatorAssignments/{assignmentId} {
+      allow get: if isVerifiedUser() && isValidId(assignmentId) && (
+        isAdmin() ||
+        (resource == null && assignmentId.matches('^.+_' + request.auth.uid + '$')) ||
+        (resource != null && (isStudent()
+          ? (resource.data.evaluatorId == request.auth.uid && resource.data.evaluationType == 'student')
+          : (resource.data.evaluatorId == request.auth.uid ||
+            (resource.data.candidateId == request.auth.uid && resource.data.evaluationType == 'self'))))
+      );
+
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (isStudent()
+          ? (resource.data.evaluatorId == request.auth.uid && resource.data.evaluationType == 'student')
+          : (resource.data.evaluatorId == request.auth.uid ||
+            (resource.data.candidateId == request.auth.uid && resource.data.evaluationType == 'self')))
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(assignmentId) &&
+        isValidAssignment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/evaluationPeriods/$(incoming().periodId)) &&
+        exists(/databases/$(database)/documents/evaluationForms/$(incoming().formId)) &&
+        (incoming().evaluationType == 'self'
+          ? incoming().candidateId == incoming().evaluatorId
+          : incoming().candidateId != incoming().evaluatorId) &&
+        isCandidateNonStudent(incoming().candidateId) && (
+          isAdmin() || (
+            !isStudent() &&
+            incoming().evaluationType == 'self' &&
+            incoming().candidateId == request.auth.uid &&
+            incoming().evaluatorId == request.auth.uid &&
+            incoming().status in ['pending', 'in_progress'] &&
+            incoming().isDemo == false &&
+            get(/databases/$(database)/documents/evaluationPeriods/$(incoming().periodId)).data.status == 'active' &&
+            get(/databases/$(database)/documents/evaluationForms/$(incoming().formId)).data.evaluationType == 'self' &&
+            get(/databases/$(database)/documents/evaluationForms/$(incoming().formId)).data.status == 'published'
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(assignmentId) &&
+        isValidAssignment(incoming()) &&
+        incoming().periodId == existing().periodId &&
+        incoming().candidateId == existing().candidateId &&
+        incoming().evaluatorId == existing().evaluatorId &&
+        incoming().evaluationType == existing().evaluationType &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Admin can manage assignment metadata or reopen
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'formId', 'candidateName', 'candidateDepartmentId', 'candidateDepartmentName',
+            'evaluatorName', 'status', 'dueDate', 'updatedAt'
+          ])) ||
+          // Tier 2: Assigned evaluator can advance status (students limited to student evaluations only)
+          (existing().evaluatorId == request.auth.uid &&
+            (isStudent() ? existing().evaluationType == 'student' : existing().evaluationType != 'student') &&
+            existing().status != 'completed' &&
+            incoming().status in ['in_progress', 'completed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Tier 3: Assigned evaluator (self, peer, superior, student) updating status while evaluation period is active
+          (existing().evaluatorId == request.auth.uid &&
+            (isStudent() ? existing().evaluationType == 'student' : existing().evaluationType != 'student') &&
+            (existing().evaluationType != 'self' || existing().candidateId == request.auth.uid) &&
+            get(/databases/$(database)/documents/evaluationPeriods/$(existing().periodId)).data.status == 'active' &&
+            incoming().status in ['in_progress', 'completed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    // 8. /evaluations/{evaluationId} — Strict Confidentiality + Terminal State Locking + Student RBAC
+    match /evaluations/{evaluationId} {
+      // CRITICAL: Only Admin or the author evaluator can read an evaluation document.
+      // Candidates can NEVER read peer, superior, or student evaluation documents.
+      allow get: if isVerifiedUser() && isValidId(evaluationId) && (
+        isAdmin() ||
+        (resource == null && evaluationId.matches('^.+_' + request.auth.uid + '$')) ||
+        (resource != null && resource.data.evaluatorId == request.auth.uid && (!isStudent() || resource.data.evaluationType == 'student'))
+      );
+
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (resource.data.evaluatorId == request.auth.uid && (!isStudent() || resource.data.evaluationType == 'student'))
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(evaluationId) &&
+        isValidEvaluation(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().evaluationType == 'self'
+          ? incoming().candidateId == incoming().evaluatorId
+          : incoming().candidateId != incoming().evaluatorId) &&
+        isCandidateNonStudent(incoming().candidateId) && (
+          isAdmin() || (
+            incoming().evaluatorId == request.auth.uid &&
+            incoming().status in ['draft', 'submitted'] &&
+            (isStudent() ? incoming().evaluationType == 'student' : incoming().evaluationType != 'student') &&
+            exists(/databases/$(database)/documents/evaluatorAssignments/$(incoming().assignmentId)) &&
+            get(/databases/$(database)/documents/evaluatorAssignments/$(incoming().assignmentId)).data.evaluatorId == request.auth.uid &&
+            get(/databases/$(database)/documents/evaluatorAssignments/$(incoming().assignmentId)).data.candidateId == incoming().candidateId &&
+            get(/databases/$(database)/documents/evaluatorAssignments/$(incoming().assignmentId)).data.periodId == incoming().periodId &&
+            get(/databases/$(database)/documents/evaluatorAssignments/$(incoming().assignmentId)).data.evaluationType == incoming().evaluationType
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(evaluationId) &&
+        isValidEvaluation(incoming()) &&
+        incoming().periodId == existing().periodId &&
+        incoming().assignmentId == existing().assignmentId &&
+        incoming().formId == existing().formId &&
+        incoming().candidateId == existing().candidateId &&
+        incoming().evaluatorId == existing().evaluatorId &&
+        incoming().evaluationType == existing().evaluationType &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Admin override (e.g., reopening a submitted evaluation)
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'ratings', 'totalScore', 'comments', 'recommendations', 'status', 'submittedAt', 'updatedAt'
+          ])) ||
+          // Tier 2: Assigned evaluator editing draft or reopened evaluation
+          (existing().evaluatorId == request.auth.uid &&
+            (isStudent() ? existing().evaluationType == 'student' : existing().evaluationType != 'student') &&
+            existing().status in ['draft', 'reopened'] &&
+            incoming().status in ['draft', 'submitted'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ratings', 'totalScore', 'comments', 'recommendations', 'status', 'submittedAt', 'updatedAt'
+            ])) ||
+          // Tier 3: Assigned evaluator (self, peer, superior, student) editing own marks while the evaluation period is active
+          (existing().evaluatorId == request.auth.uid &&
+            (isStudent() ? existing().evaluationType == 'student' : existing().evaluationType != 'student') &&
+            (existing().evaluationType != 'self' || existing().candidateId == request.auth.uid) &&
+            get(/databases/$(database)/documents/evaluationPeriods/$(existing().periodId)).data.status == 'active' &&
+            incoming().status in ['draft', 'submitted'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ratings', 'totalScore', 'comments', 'recommendations', 'status', 'submittedAt', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(evaluationId);
+    }
+
+    // 9. /evaluationResults/{resultId} — Weighted Scores & Anonymized Feedback (Students excluded)
+    match /evaluationResults/{resultId} {
+      allow get: if isVerifiedUser() && isValidId(resultId) && !isStudent() && (
+        isAdmin() ||
+        resource.data.candidateId == request.auth.uid ||
+        (isSuperior() && resource.data.departmentId == currentUserData().departmentId)
+      );
+
+      allow list: if isVerifiedUser() && !isStudent() && (
+        isAdmin() ||
+        resource.data.candidateId == request.auth.uid ||
+        (isSuperior() && resource.data.departmentId == currentUserData().departmentId)
+      );
+
+      allow create: if isAdmin() &&
+        isValidId(resultId) &&
+        isValidResult(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/evaluationPeriods/$(incoming().periodId));
+
+      allow update: if isAdmin() &&
+        isValidId(resultId) &&
+        isValidResult(incoming()) &&
+        incoming().periodId == existing().periodId &&
+        incoming().candidateId == existing().candidateId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'periodTitle', 'candidateName', 'departmentId', 'departmentName',
+          'selfScore', 'peerScore', 'superiorScore', 'studentScore', 'finalScore', 'category',
+          'weightsSnapshot', 'configStatus', 'anonymizedFeedback', 'missingComponents',
+          'status', 'calculationCount', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(resultId);
+    }
+
+    // 10. /notifications/{notificationId}
+    match /notifications/{notificationId} {
+      allow get: if isVerifiedUser() && isValidId(notificationId) && (
+        isAdmin() || resource.data.recipientId == request.auth.uid
+      );
+
+      allow list: if isVerifiedUser() && (
+        isAdmin() || resource.data.recipientId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || incoming().recipientId == request.auth.uid
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            existing().recipientId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // 11. /auditLogs/{logId} — Append-Only Immutable Security Trail
+    match /auditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 12. /systemSettings/{settingId}
+    match /systemSettings/{settingId} {
+      allow get: if isVerifiedUser() && isValidId(settingId);
+      allow list: if isVerifiedUser() && (isAdmin() || resource.data.scoringStatus in ['provisional', 'approved']);
+
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'institutionName', 'institutionNameAm', 'scoringStatus',
+          'weights', 'thresholds', 'emailNotificationsEnabled',
+          'pushNotificationsEnabled', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}
