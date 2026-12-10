@@ -1,0 +1,18 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Single-page app: serve index.html for client-side routes.
+# API requests under /api/* are handled by netlify/functions/api.ts first.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[dev]
+  command = "npx vite"
+  targetPort = 5173
+  framework = "#custom"
